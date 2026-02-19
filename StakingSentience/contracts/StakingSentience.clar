@@ -228,4 +228,112 @@
     )
 )
 
+;; New Feature: AI-Driven Tier Assessment & Yield Prediction
+;; --------------------------------------------------------------------------
+;; This complex read-only function simulates a sophisticated AI analysis
+;; to determine a user's reward tier and project their potential earnings.
+;; It takes into account:
+;; 1. User's current stake and duration
+;; 2. AI Engagement Score
+;; 3. External Market Volatility Index (provided by oracle/caller)
+;; 4. Historical interaction frequency (simulated via block delta)
+;;
+;; This function is designed to be computationally intensive (within Clarity limits)
+;; to represent a deep-dive analysis.
+
+(define-read-only (assess-reward-tier-eligibility (user principal) (market-volatility-index uint))
+    (let (
+        ;; Fetch user data
+        (user-stake (default-to { amount: u0, start-block: block-height, last-interaction: block-height } (map-get? stakes user)))
+        (current-score (default-to u0 (map-get? ai-scores user)))
+        (total-rewards (default-to u0 (map-get? total-rewards-paid user)))
+        
+        ;; 1. Calculate Duration Factor
+        (stake-duration (- block-height (get start-block user-stake)))
+        (duration-bonus 
+            (if (> stake-duration u10000) u50   ;; Long-term holder (approx 1 week @ 10min blocks)
+            (if (> stake-duration u1440) u25    ;; Medium-term (approx 1 day)
+            (if (> stake-duration u144) u10     ;; Short-term (approx 2.4 hours)
+            u0)))
+        )
+
+        ;; 2. Calculate Loyalty Index based on past rewards
+        (loyalty-index
+            (if (> total-rewards u1000000) u20
+            (if (> total-rewards u100000) u10
+            u0))
+        )
+
+        ;; 3. Interaction Recency Penalty
+        (blocks-since-interaction (- block-height (get last-interaction user-stake)))
+        (interaction-penalty
+            (if (> blocks-since-interaction u4320) u10 ;; Inactive for 30 days
+            u0)
+        )
+
+        ;; 4. Composite Score Calculation
+        ;; Formula: (AI_Score * 1.5) + Duration_Bonus + Loyalty - Penalty - (Volatility / 2)
+        (volatility-impact (/ market-volatility-index u2))
+        (raw-score (+ (/ (* current-score u3) u2) (+ duration-bonus loyalty-index)))
+        
+        (adjusted-score 
+            (if (> raw-score (+ interaction-penalty volatility-impact))
+                (- raw-score (+ interaction-penalty volatility-impact))
+                u0 ;; Floor at 0
+            )
+        )
+
+        ;; 5. Determine Tier Name
+        (tier-name
+            (if (>= adjusted-score u150) "MYTHIC-AI-ORACLE"
+            (if (>= adjusted-score u100) "LEGENDARY-VALIDATOR"
+            (if (>= adjusted-score u75)  "EPIC-OPTIMIZER"
+            (if (>= adjusted-score u50)  "RARE-STAKER"
+            (if (>= adjusted-score u25)  "UNCOMMON-HODLER"
+            "COMMON-USER")))))
+        )
+
+        ;; 6. Calculate Projected APY Boost
+        ;; Base APY is assumed 5%, boost adds to it.
+        (apy-boost 
+            (if (is-eq tier-name "MYTHIC-AI-ORACLE") u500 ;; +5.00%
+            (if (is-eq tier-name "LEGENDARY-VALIDATOR") u350
+            (if (is-eq tier-name "EPIC-OPTIMIZER") u200
+            (if (is-eq tier-name "RARE-STAKER") u100
+            u0))))
+        )
+
+        ;; 7. Generate Actionable Recommendation
+        (recommendation
+            (if (> market-volatility-index u80)
+                "MARKET-VOLATILE:HOLD-TIGHT"
+                (if (< adjusted-score u50)
+                    "ENGAGEMENT-LOW:INCREASE-ACTIVITY"
+                    (if (> (get amount user-stake) u10000)
+                        "OPTIMAL-STATE:COMPOUND-REWARDS"
+                        "GROWTH-PHASE:INCREASE-STAKE"
+                    )
+                )
+            )
+        )
+    )
+    ;; Return detailed analysis packet
+    (ok {
+        user: user,
+        metrics: {
+            app-score: current-score,
+            duration-bonus: duration-bonus,
+            loyalty-points: loyalty-index,
+            volatility-penalty: volatility-impact
+        },
+        analysis: {
+            final-score: adjusted-score,
+            assigned-tier: tier-name,
+            projected-apy-boost-bips: apy-boost
+        },
+        strategic-advice: recommendation,
+        timestamp: block-height
+    }))
+)
+
 
